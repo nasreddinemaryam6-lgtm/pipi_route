@@ -387,8 +387,8 @@ class MemoryTripRepository implements TripRepository {
   @override
   Future<void> setTariff(double base, double perKm) async {
     Tariff
-      ..base = base
-      ..perKm = perKm;
+       Tariff.base = base;
+       Tariff.perKm = perKm;
   }
 }
 
