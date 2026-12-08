@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "108852137538",
+    "project_id": "pipi-route-5e1d2",
+    "storage_bucket": "pipi-route-5e1d2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:108852137538:android:14b413126b7544f06b27db",
+        "android_client_info": {
+          "package_name": "ma.pipiroute.pipi_route"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDWRW57Cn4ptf9JE99iasaJISX4p-LjtO4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

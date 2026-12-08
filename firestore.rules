@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // ----- Profils étudiants -----
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // À l'inscription : rôle étudiant obligatoire, pas de badge vérifié.
+      allow create: if request.auth.uid == uid
+        && request.resource.data.role == 'student'
+        && request.resource.data.verified == false;
+      // L'étudiant ne peut modifier ni son rôle ni son badge.
+      allow update: if (request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.verified == resource.data.verified)
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ----- Trajets -----
+    match /trips/{tripId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.seats >= 1
+        && request.resource.data.remaining == request.resource.data.seats
+        && request.resource.data.suspended == false;
+
+      allow update: if isAdmin()
+        // Le conducteur modifie son trajet, sauf prix imposé et suspension.
+        || (signedIn() && resource.data.ownerId == request.auth.uid
+            && !request.resource.data.diff(resource.data).affectedKeys()
+                 .hasAny(['priceOverride', 'suspended', 'ownerId']))
+        // Un passager ne touche qu'aux places restantes et à SA réservation.
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['remaining', 'bookings'])
+            && request.resource.data.bookings.diff(resource.data.bookings)
+                 .affectedKeys().hasOnly([request.auth.uid])
+            && request.resource.data.remaining >= 0
+            && request.resource.data.remaining <= resource.data.seats);
+
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.ownerId == request.auth.uid);
+    }
+
+    // ----- Tarif global (lecture : tous, écriture : admin) -----
+    match /settings/{doc} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
