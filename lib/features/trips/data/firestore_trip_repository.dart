@@ -41,9 +41,8 @@ class FirestoreTripRepository implements TripRepository {
     ) {
       final data = snap.data();
       if (data == null) return;
-      Tariff
-        ..base = (data['base'] as num?)?.toDouble() ?? baseFareDh
-        ..perKm = (data['perKm'] as num?)?.toDouble() ?? farePerKmDh;
+  Tariff.base = (data['base'] as num?)?.toDouble() ?? baseFareDh;
+  Tariff.perKm = (data['perKm'] as num?)?.toDouble() ?? farePerKmDh;
       onChanged?.call();
     }, onError: (_) {});
   }
