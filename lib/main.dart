@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,8 +22,18 @@ import 'features/trips/presentation/trip_screens.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Utilise android/app/google-services.json (voir FIREBASE_SETUP.md).
-  await Firebase.initializeApp();
+  await Firebase.initializeApp(
+    options: kIsWeb
+        ? const FirebaseOptions(
+            apiKey: 'AIzaSyCs5uSss-x-qh_fSP9-kmZepLnhn0t0usw',
+            authDomain: 'pipi-route-5e1d2.firebaseapp.com',
+            projectId: 'pipi-route-5e1d2',
+            storageBucket: 'pipi-route-5e1d2.firebasestorage.app',
+            messagingSenderId: '108852137538',
+            appId: '1:108852137538:web:2ec7e4292c1bc7876b27db',
+          )
+        : null,
+  );
   runApp(const ProviderScope(child: PipiRouteApp()));
 }
 
