@@ -199,12 +199,8 @@ class _RouteMapPickerState extends State<RouteMapPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final departure = widget.departure;
     final arrival = widget.arrival;
-    final estimate = departure == null || arrival == null
-        ? null
-        : estimateRoute(departure, arrival);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -257,20 +253,12 @@ class _RouteMapPickerState extends State<RouteMapPicker> {
           arrival: arrival,
           onPoint: _mapTap,
         ),
-        if (estimate != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '${estimate.distanceKm.toStringAsFixed(1).replaceAll('.', ',')} km à vol d’oiseau · ${estimate.priceDh} DH / place',
-              style: theme.textTheme.titleSmall,
-            ),
-          ),
       ],
     );
   }
 }
 
-class ElJadidaMap extends StatelessWidget {
+class ElJadidaMap extends StatefulWidget {
   const ElJadidaMap({
     super.key,
     this.controller,
@@ -283,19 +271,113 @@ class ElJadidaMap extends StatelessWidget {
   final RoutePlace? departure, arrival;
   final ValueChanged<LatLng>? onPoint;
 
+  @override
+  State<ElJadidaMap> createState() => _ElJadidaMapState();
+}
+
+typedef _DrivingRoute = ({List<LatLng> points, double distanceKm});
+
+class _ElJadidaMapState extends State<ElJadidaMap> {
+  final _client = http.Client();
+  Future<_DrivingRoute>? _route;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoute();
+  }
+
+  @override
+  void didUpdateWidget(covariant ElJadidaMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_coordinates(oldWidget.departure) != _coordinates(widget.departure) ||
+        _coordinates(oldWidget.arrival) != _coordinates(widget.arrival)) {
+      _loadRoute();
+    }
+  }
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
+  }
+
+  String? _coordinates(RoutePlace? place) =>
+      place == null ? null : '${place.longitude},${place.latitude}';
+
+  void _loadRoute() {
+    final start = _coordinates(widget.departure);
+    final end = _coordinates(widget.arrival);
+    _route = start == null || end == null ? null : _fetchRoute(start, end);
+  }
+
+  Future<_DrivingRoute> _fetchRoute(String start, String end) async {
+    final uri = Uri.https(
+      'routing.openstreetmap.de',
+      '/routed-car/route/v1/driving/$start;$end',
+      {'overview': 'full', 'geometries': 'geojson'},
+    );
+    final response = await _client.get(uri).timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) {
+      throw StateError('Le calcul de l’itinéraire a échoué.');
+    }
+    final result = jsonDecode(response.body) as Map<String, dynamic>;
+    final routes = result['routes'] as List<dynamic>?;
+    if (result['code'] != 'Ok' || routes == null || routes.isEmpty) {
+      throw StateError('Aucun itinéraire routier trouvé.');
+    }
+    final route = routes.first as Map<String, dynamic>;
+    final geometry = route['geometry'] as Map<String, dynamic>;
+    final points = (geometry['coordinates'] as List<dynamic>).map((coordinate) {
+      final pair = coordinate as List<dynamic>;
+      return LatLng((pair[1] as num).toDouble(), (pair[0] as num).toDouble());
+    }).toList();
+    if (points.length < 2) {
+      throw StateError('Le tracé de l’itinéraire est incomplet.');
+    }
+    return (points: points, distanceKm: (route['distance'] as num) / 1000);
+  }
+
   LatLng _point(RoutePlace place) => LatLng(place.latitude, place.longitude);
 
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<_DrivingRoute>(
+      future: _route,
+      builder: (context, snapshot) {
+        final route = snapshot.connectionState == ConnectionState.done
+            ? snapshot.data
+            : null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildMap(context, route?.points ?? const <LatLng>[]),
+            if (route != null)
+              Text(
+                '${route.distanceKm.toStringAsFixed(1).replaceAll('.', ',')} km par la route',
+              )
+            else if (_route != null)
+              Text(
+                snapshot.connectionState == ConnectionState.waiting
+                    ? 'Calcul de l’itinéraire en voiture…'
+                    : 'Itinéraire routier indisponible.',
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildMap(BuildContext context, List<LatLng> routePoints) {
     final colors = Theme.of(context).colorScheme;
-    final start = departure;
-    final end = arrival;
+    final start = widget.departure;
+    final end = widget.arrival;
     return SizedBox(
       height: 265,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: FlutterMap(
-          mapController: controller,
+          mapController: widget.controller,
           options: MapOptions(
             initialCenter: const LatLng(elJadidaLatitude, elJadidaLongitude),
             initialZoom: 13,
@@ -309,18 +391,18 @@ class ElJadidaMap extends StatelessWidget {
             interactionOptions: const InteractionOptions(
               flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
             ),
-            onTap: (_, point) => onPoint?.call(point),
+            onTap: (_, point) => widget.onPoint?.call(point),
           ),
           children: [
             TileLayer(
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'ma.pipiroute.pipi_route',
             ),
-            if (start != null && end != null)
+            if (routePoints.isNotEmpty)
               PolylineLayer(
                 polylines: [
                   Polyline(
-                    points: [_point(start), _point(end)],
+                    points: routePoints,
                     color: colors.primary,
                     strokeWidth: 4,
                   ),
@@ -370,3 +452,4 @@ class ElJadidaMap extends StatelessWidget {
     );
   }
 }
+
